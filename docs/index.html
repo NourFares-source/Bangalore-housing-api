@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bangalore Property Price Estimator</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <p class="eyebrow">FastAPI + scikit-learn Capstone</p>
+        <h1>Bangalore Property Price Estimator</h1>
+        <p class="subtitle">
+          Estimate property prices in INR lakhs using the exported linear regression pipeline.
+        </p>
+      </header>
+
+      <section class="card" aria-label="Prediction form">
+        <form id="predict-form" novalidate>
+          <div class="field-group">
+            <label for="api-url">API Base URL</label>
+            <input
+              id="api-url"
+              name="api_url"
+              type="url"
+              value="http://127.0.0.1:8000"
+              placeholder="https://your-api.example.com"
+              required
+            />
+            <span class="hint">
+              Use <code>http://127.0.0.1:8000</code> locally or swap to your deployed HTTPS URL for GitHub Pages.
+            </span>
+          </div>
+
+          <div class="grid">
+            <div class="field-group">
+              <label for="area-type">Area Type</label>
+              <select id="area-type" name="area_type" required>
+                <option value="Super built-up Area" selected>Super built-up Area</option>
+                <option value="Built-up Area">Built-up Area</option>
+                <option value="Plot Area">Plot Area</option>
+                <option value="Carpet Area">Carpet Area</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="location">Location</label>
+              <input
+                id="location"
+                name="location"
+                type="text"
+                list="location-options"
+                value="Whitefield"
+                placeholder="e.g., Whitefield, Indiranagar"
+                required
+              />
+              <datalist id="location-options">
+                <option value="Whitefield"></option>
+                <option value="Electronic City Phase II"></option>
+                <option value="Indiranagar"></option>
+                <option value="Hebbal"></option>
+                <option value="Jakkur"></option>
+                <option value="Marathahalli"></option>
+                <option value="Yelahanka"></option>
+              </datalist>
+            </div>
+
+            <div class="field-group">
+              <label for="total-sqft">Total Sqft</label>
+              <input
+                id="total-sqft"
+                name="total_sqft"
+                type="number"
+                step="any"
+                min="1"
+                max="100000"
+                value="1350"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="bhk">BHK</label>
+              <input
+                id="bhk"
+                name="bhk"
+                type="number"
+                min="1"
+                max="20"
+                value="2"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="bath">Bathrooms</label>
+              <input
+                id="bath"
+                name="bath"
+                type="number"
+                step="0.5"
+                min="0"
+                max="20"
+                value="2"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="balcony">Balconies</label>
+              <input
+                id="balcony"
+                name="balcony"
+                type="number"
+                step="1"
+                min="0"
+                max="10"
+                value="1"
+              />
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="submit-btn">Predict Price</button>
+            <button type="button" id="health-btn" class="secondary">Check /health</button>
+          </div>
+        </form>
+
+        <div id="status-banner" class="banner hidden" role="status" aria-live="polite"></div>
+
+        <section id="result-card" class="result hidden" aria-label="Prediction result">
+          <div class="result-top">
+            <div>
+              <span class="result-label">Estimated Price</span>
+              <div id="price-value" class="price-value">--</div>
+              <div id="price-crore" class="price-sub"></div>
+            </div>
+            <span id="location-badge" class="badge"></span>
+          </div>
+          <dl class="meta">
+            <div>
+              <dt>Location Used</dt>
+              <dd id="meta-location">--</dd>
+            </div>
+            <div>
+              <dt>Model</dt>
+              <dd id="meta-model">--</dd>
+            </div>
+            <div>
+              <dt>scikit-learn</dt>
+              <dd id="meta-sklearn">--</dd>
+            </div>
+          </dl>
+        </section>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("predict-form");
+      const submitBtn = document.getElementById("submit-btn");
+      const healthBtn = document.getElementById("health-btn");
+      const statusBanner = document.getElementById("status-banner");
+      const resultCard = document.getElementById("result-card");
+
+      const priceValue = document.getElementById("price-value");
+      const priceCrore = document.getElementById("price-crore");
+      const locationBadge = document.getElementById("location-badge");
+      const metaLocation = document.getElementById("meta-location");
+      const metaModel = document.getElementById("meta-model");
+      const metaSklearn = document.getElementById("meta-sklearn");
+
+      function normalizeBaseUrl(raw) {
+        return raw.trim().replace(/\/+$/, "");
+      }
+
+      function showBanner(message, type = "info") {
+        statusBanner.textContent = message;
+        statusBanner.className = `banner ${type}`;
+      }
+
+      function hideBanner() {
+        statusBanner.className = "banner hidden";
+        statusBanner.textContent = "";
+      }
+
+      healthBtn.addEventListener("click", async () => {
+        const baseUrl = normalizeBaseUrl(document.getElementById("api-url").value);
+        if (!baseUrl) {
+          showBanner("Enter an API base URL first.", "error");
+          return;
+        }
+        healthBtn.disabled = true;
+        showBanner("Checking /health...", "info");
+        try {
+          const res = await fetch(`${baseUrl}/health`);
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.detail || `Health check failed (${res.status})`);
+          }
+          showBanner(
+            `API healthy: ${data.model_name} (scikit-learn ${data.sklearn_version ?? "unknown"})`,
+            "success"
+          );
+        } catch (err) {
+          showBanner(`Health error: ${err.message}`, "error");
+        } finally {
+          healthBtn.disabled = false;
+        }
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideBanner();
+
+        const baseUrl = normalizeBaseUrl(document.getElementById("api-url").value);
+        const payload = {
+          area_type: document.getElementById("area-type").value.trim(),
+          location: document.getElementById("location").value.trim(),
+          total_sqft: Number(document.getElementById("total-sqft").value),
+          bhk: Number(document.getElementById("bhk").value),
+          bath: Number(document.getElementById("bath").value),
+          balcony: Number(document.getElementById("balcony").value || 0),
+        };
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Predicting...";
+
+        try {
+          const res = await fetch(`${baseUrl}/predict`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            const detail =
+              typeof data.detail === "string"
+                ? data.detail
+                : JSON.stringify(data.detail || `Request failed (${res.status})`);
+            throw new Error(detail);
+          }
+
+          const lakhs = Number(data.predicted_price_lakhs);
+          priceValue.textContent = `₹${lakhs.toFixed(2)} Lakhs`;
+          priceCrore.textContent =
+            lakhs >= 100 ? `≈ ₹${(lakhs / 100).toFixed(2)} Crore` : "Below ₹1 Crore";
+
+          const known = Boolean(data.location_was_known);
+          locationBadge.textContent = known ? "Known Location" : "Fallback: other";
+          locationBadge.className = `badge ${known ? "known" : "fallback"}`;
+
+          metaLocation.textContent = data.location_used;
+          metaModel.textContent = data.model_name;
+          metaSklearn.textContent = data.sklearn_version || "n/a";
+
+          resultCard.classList.remove("hidden");
+        } catch (err) {
+          resultCard.classList.add("hidden");
+          showBanner(`Prediction failed: ${err.message}`, "error");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Predict Price";
+        }
+      });
+    </script>
+  </body>
+</html>

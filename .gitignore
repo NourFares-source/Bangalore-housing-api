@@ -1,0 +1,25 @@
+# Python / virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# Local secrets & env
+.env
+
+# Datasets & experiment artifacts
+data/raw/
+*.csv
+mlruns/
+mlartifacts/
+*.db
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
